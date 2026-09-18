@@ -84,6 +84,7 @@ or drop a .COD .BIN .BKD .IMG .HDI .ROM file here, or zipped.
   <option value="B10">BK0010 + Basic ROM</option>
   <option value="*1">--------------------</option>
   <option value="FScr">FullScreen (Alt+Enter)</option>
+  <option value="FScC">FullScreen canvas</option>
   <option value="RST">Reset restart (F12)</option>  
   <option value="RLD">Reload clear all </option>
   <option value="DBG">Debug (F11)</option>
@@ -393,6 +394,7 @@ var Touch_Buttons = true || (TOUCH_ || MOBILE_);	/* to enable-disable */
 function GE(id) { return document.getElementById(id); }
 
 var FullScreen = 0;	// Ctrl+Enter switch to FullScreen mode
+var FullScrCanv = 0;	// canvas (1) or window (0)
 var LOADDSK = [];	// to know disks to load
 
 var GAME = { f:null, f2:null, adv:'', name:null, flags:0 };		// Some good cases deserve more attention
@@ -489,7 +491,8 @@ function userBoot() {
  var O = GE("userboot");
  switch(O.value) {
  case "B10": base.setBASIC10Model(); cpu.reset(); break;
- case "FScr": openFullscreen(); O.value = "*1"; break;
+ case "FScr": openFullscreen(0); O.value = "*1"; break;
+ case "FScC": openFullscreen(1); O.value = "*1"; break;
  case "RST": cpu.reset(); O.value = "*1"; break;
  case "RLD": document.location.href = href.split('?')[0]; break;
  case "DBG": dbg.show(); O.value = "*2"; break;
@@ -789,7 +792,7 @@ function userLoop3sec()
  
 if(FullScreen) {
 
- if(FullScreen==0.5) { openFullscreen(); return; }
+ if(FullScreen==0.5) { openFullscreen(0); return; }
 
  if(FullScreen==1) {
  WindoW = winWiHi();
@@ -829,7 +832,8 @@ if(FullScreen) {
  
  if( FullScreen==3 && !isFullscreen() ) {	// Exited Fullscreen mode
  
-	if(MOBILE_) {
+ 	if(FullScrCanv) {
+	FullScrCanv = 0;
 	FullScreen = 0;
 	}
 	else {
@@ -1013,7 +1017,7 @@ if( FullScreen==5 ) {	// Return the main window
 	q.style.top = "730px";
 		
 	r.innerHTML='<input type="checkbox" class="Ckbx" '+
-		'title="Turn on FullScreen mode" onclick="openFullscreen();">FullScreen<br>';
+		'title="Turn on FullScreen mode" onclick="openFullscreen(0);">FullScreen<br>';
 	}
 	
 	touchShow(Touch_Buttons);
@@ -1147,9 +1151,9 @@ return false;
 }
 
 
-function openFullscreen() {
-
-var E = (MOBILE_ ? GE("BK_canvas") : document.documentElement );
+function openFullscreen(canv) {
+FullScrCanv = canv || MOBILE_;
+var E = (FullScrCanv ? GE("BK_canvas") : document.documentElement );
 if (E) {
     if (E.requestFullscreen) {
         E.requestFullscreen();
@@ -1161,7 +1165,7 @@ if (E) {
         E.mozRequestFullScreen();
     }
 }  
-  FullScreen=( MOBILE_ ? 3 : 1);
+  FullScreen=( FullScrCanv ? 3 : 1);
 }
 
 function isFullscreen() {
