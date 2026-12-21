@@ -101,6 +101,10 @@ or drop a .COD .BIN .BKD .IMG .HDI .ROM .bksave file here, or zipped.
   <option value="CSISmk">BK11M CSI-DOS SMK512</option> 
   <option value="SMK_mkdos">SMK512 MKDOS</option>
   <option value="CSIMir">CSI-DOS 3.32 MIR MUSIC</option>
+  <option value="*S">--------------------</option>
+  <option value="TurboSoundON">TurboSound 2-AYs (default)</option>
+  <option value="TurboSoundOFF">turn OFF to single AY</option>
+  <option value="*S">--------------------</option>
   <option value="FAY">FAY music demo</option>
   <option value="MR2021">FinalExam music demo</option> 
   <option value="MPage">CSI-DOS A:B:samples</option>
@@ -137,7 +141,9 @@ or drop a .COD .BIN .BKD .IMG .HDI .ROM .bksave file here, or zipped.
   <option value="aDSK1">Add an empty CSI-img to B:</option>
   <option value="*5">--- experimental----</option>
   <option value="perf1">TrySkipDrawOnLags1</option>	  
-  <option value="perf2">TrySkipDrawOnLags2</option>	  
+  <option value="perf2">TrySkipDrawOnLags2</option>
+
+  
 
   <!--<option value="aDSK0">Add unformatted disk</option>-->
  </select>
@@ -513,6 +519,8 @@ function userBoot() {
  case "CSISmk": base.setSMK11Model(); startdisks(1,["EMPTYCSI.zip"],1); sColor(9); break;
  case "SMK_mkdos": base.setSMK11Model(); startdisks(1,["MK_DOS.zip"],1); sHelper(3,80); sHelper(5,8); break;
  case "CSIMir": startdisks(1,["CSIMIR.zip"],1); sColor(9); sHelper(5,1); sound_sv="8910c3"; break;
+ case "TurboSoundON": base.setTurboSound(true); O.value = "*1"; break;
+ case "TurboSoundOFF": base.setTurboSound(false); O.value = "*1"; break;
  case "FAY": startdisks(1,["FAY.zip"],1); _add_gm_adv(2);
 		sColor(9); sHelper(5,6); sound_sv="8910c3"; break;
  case "MR2021": startdisks(1,["MR2021.zip"],1); _add_gm_adv(2);
@@ -555,6 +563,7 @@ function userBoot() {
  case "aDSK1": if(base.dsks) { LOADDSK[0]="EMPTYCSI.zip"; GoDisks(); }; O.value = "*4"; break;
  case "perf1": base.perf=1; O.value = "*4"; break;
  case "perf2": base.perf=2; O.value = "*4"; break;
+ case "no TurboSound": base.setTurboSound(0); O.value = "*4"; break;
  }
  BK_autokeys = [];
 }
