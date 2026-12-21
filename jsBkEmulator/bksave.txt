@@ -1,0 +1,252 @@
+by Claude 21.12.2026
+
+.bksave  -  the state file of the BK emulator (format version 1)
+=================================================================
+
+It keeps the whole active state of the emulator: CPU, all memory (with ROMs and the
+SMK pages), timer, keyboard, sound chip, floppy controller with the disk images and
+the track being written, the IDE controller with the HDD image, the fake tape loader.
+Load restores it so that the emulator goes on bit by bit as if nothing happened
+(this is tested: Save, run, Load, run again -> identical states).
+
+The code is in bksave.js (marked upd-21.12.26 in the other files).
+
+Conventions
+-----------
+* All numbers are little endian (the low byte first).
+* u8 u16 u32 = unsigned 8/16/32 bit, i16 i32 = signed, f64 = IEEE double (8 bytes).
+* str = u16 length N, then N bytes of UTF-8 (no terminator).
+* "offset" is counted from the start of the chunk data (after unpacking).
+* A flag byte: bit0 is the lowest bit.
+
+1. File layout
+--------------
+   +0     header, 32 bytes
+   +32    chunk 1:  16 byte chunk header + stored data
+          chunk 2 ...
+          chunk N
+
+2. File header (32 bytes)
+-------------------------
+   0   8   signature  89 42 4B 53 0D 0A 1A 0A      (0x89 'B' 'K' 'S' CR LF ^Z LF)
+   8   u16 format version, now 1. A reader must refuse a higher one.
+   10  u16 flags, 0
+   12  u32 the length of the whole file
+   16  u32 CRC32 (zlib, poly EDB88320) of all bytes from offset 32 to the end of file
+   20  u16 number of chunks
+   22  u8  model:  0 = BK-0010(01),  1 = BK-0011M
+   23  u8  bit0 SMK memory,  bit1 floppy controller on,  bit2 HDD controller on
+   24  u32 time of saving, Unix seconds
+   28  u32 reserved, 0
+
+3. Chunk header (16 bytes)
+--------------------------
+   0   4   tag, 4 ASCII characters (a short tag is padded with a space)
+   4   u32 stored length: the bytes that follow this header
+   8   u32 raw length: the length after unpacking
+   12  u8  method: 0 = stored as it is (stored length = raw length), 1 = RLE packed
+   13  3   zero
+   Unknown tags and unknown methods are skipped (a chunk is skipped as a whole by its
+   stored length), so new chunks can be added later without changing the version.
+   MACH, CPU and MEM must be present, the others are optional (defaults are used).
+
+   RLE packing (method 1), a control byte c:
+      00..7F        literal: copy the next (c+1) bytes
+      80..BF  v     run: the byte v repeated (c & 3F) + 3 times           ( 3 ..    66 )
+      C0..FF  l v   run: the byte v repeated (((c & 3F) << 8) | l) + 67   ( 67 .. 16450 )
+   A packed chunk must unpack to exactly the raw length.
+
+4. Chunks, in the order the program writes them
+------------------------------------------------
+
+4.1  "MACH"  the machine and the memory map        217 + number of devices bytes
+   0   u8   is11M: 0 = BK-0010, 1 = BK-0011M
+   1   u8   SMK: 1 = the SMK-512 memory model is on
+   2   u8   videoMode 0..2 (the colour mode of the screen, as the emulator numbers it)
+   3   u8   flags: bit0 floppy controller, bit1 HDD controller (dsks, hdds),
+            bit2 smkCREnabled, bit3 disableSlot100
+   4   u16  syswritereg  (system register 177716, written)
+   6   u16  iowritereg   (177714 written)
+   8   u16  ioreadreg
+   10  u16  scrollReg    (177664)
+   12  u16  paletteReg
+   14  u16  sysmmapreg   (BK-0011M memory manager 177716 bits)
+   16  u16  oldSMKCR
+   18  u16  rom160length (words of the ROM at 160000)
+   20  u16  page160length
+   22  u8   synth_guess  (what the sound guess said)
+   23  u8   0
+   24  u32  mmapReadable   (bit mask of the 2 KB pages, readable)
+   28  u32  mmapWriteable  (bit mask, writeable)
+   32  u32  mmapSpecial    (bit mask, pages with special access)
+   36  8 x u32  mmap[8]       base word index in the memory array of the 8 KB slots
+   68  8 x u8   mmapR[8]      slot readable 0/1
+   76  8 x u8   mmapW[8]      slot writeable 0/1
+   84  32 x u32 mMap[32]      word index of each 2 KB page of the 64 KB address space
+   212 u8   n, the number of devices on the bus
+   213 n x u8  device ids in the bus order:
+               1 timer, 2 keyboard, 3 system registers, 4 floppy controller (177130),
+               5 no HDD (dummy), 6 IDE controller with an HDD
+
+4.2  "CPU "  K1801VM1 processor   32 bytes
+   0   8 x u16  R0..R7 (R6 = SP, R7 = PC)
+   16  u16  PSW
+   18  u8   state: the emulator's CPU state: 0 BOGUS, 1 NORMAL, 2 INT, 3 RTT, 4 WAIT
+   19  u8   gotIrq 0/1
+   20  u16  interrupt vector waiting
+   22  u16  0
+   24  f64  Cycles, the processor cycle counter (all the cycle stamps below are on the same scale)
+
+4.3  "MEM "  the memory array   raw 8 + 2*N bytes, usually packed
+   0   u32  N, the number of 16 bit words in the array
+   4   u32  0
+   8   N x u16 the words. The array is the emulator's own: the RAM pages, the ROMs
+            (monitor, BASIC, disk ROM 160000 ...), the BK-0011M banks, and for SMK the
+            extra pages after them. (N = 104448..106496 for a normal machine, up to
+            about 370000 for SMK.) mMap / mmap in MACH index this array.
+
+4.4  "TIMR"  the CPU timer 177706..177712   18 bytes
+   0   u16  start (preset)
+   2   u16  count
+   4   u16  config (control register)
+   6   u32  period (cycles per tick)
+   10  f64  cycles stamp
+
+4.5  "KBD "  the keyboard   8 bytes
+   0   u16  keycode (177662 data)
+   2   u16  status (177660)
+   4   u8   keyDown 0/1
+   5   u8   rus: the RUS layout is on in the host key mapper 0/1
+   6   u8   capsLocked 0/1
+   7   u8   joystick state bits (1 up 2 down 4 left 8 right 16 fire1 32 fire2)
+   Keys held at the moment of saving are not saved (they are released on load).
+
+4.6  "SND "  sound: the speaker renderer and the AY-3-8910   152 bytes
+   0   f64  cycles stamp
+   8   f64  ofs
+   16  f64  xAcc
+   24  f64  val
+   32  f64  bitVal    (speaker bit)
+   40  f64  covoxVal
+   48  f64  synthVal
+   56  u8   covox 0/1
+   57  u8   dirty 0/1
+   58  u16  0
+   60  16 x u8  AY registers 0..15 (as stored by the emulator)
+   76  i16  R, the selected register, -1 = none
+   78  3 x u16  tones A,B,C
+   84  3 x i32  tone counters
+   96  3 x u8   tone toggles
+   99  u8   st (noise/tone mix state) 0/1
+   100 u32  ePeriod  (envelope)
+   104 i32  eCntr
+   108 i32  e
+   112 i32  ne
+   116 u32  nSR (noise shift register)
+   120 i32  nPeriod
+   124 i32  nCntr
+   128 i32  mix
+   132 3 x i32  U (channel levels)
+   144 i32  xSubPos
+   148 i32  cy16
+   The audio buffer that is going to the sound card is not saved (it is only a few
+   milliseconds, the host drops it on load).
+
+4.7  "FDC "  the floppy controller 177130..177132   8 bytes
+   0   u16  controlReg
+   2   u8   seekingMarker 0/1
+   3   u8   diskEnabled 0/1
+   4   u8   isReadable 0/1
+   5   u8   fstSmk 0/1
+   6   u8   selected drive: 0 = A:, 1 = B:, 255 = none
+   7   u8   number of drives D (0..2): the chunks FDD0 .. FDD(D-1) follow in the file
+
+4.8  "FDD0" "FDD1"  one chunk for each floppy drive, usually packed
+   0   u8   readOnly 0/1
+   1   u8   image type: 0 = byte array, 1 = plain JS array
+   2   u8   flags: bit0 trackDirty (the track in the raw buffer is changed and not yet
+            written to the image), bit1 wordChanged, bit2 isWriting, bit3 writingMarker,
+            bit4 gotWrite
+   3   u8   lastHead 0/1
+   4   u16  track (0..82)
+   6   u16  P, the position of the head in the track (words, 0..3124)
+   8   u16  period (cycles per word)
+   10  u16  0
+   12  u32  writeData (the word to be written)
+   16  f64  cycles stamp
+   24  u32  L, the length of the disk image in bytes (usually 819200)
+   28  str  the file name (as shown in the page, e.g. "GAME.bkd")
+   ..  str  the drive id ("A:" or "B:")
+   ..  2 x 3125 x u32   the raw track buffers of the head 0 and of the head 1 (the track
+            as the head sees it: MFM words, bit 16/17 mean the address/data marker)
+   ..  L x u8   the disk image
+   (the "name" and "id" strings make the offsets of the last two parts variable)
+
+4.9  "HDC "  the IDE controller 177740..   32 bytes, or 584 + name if an HDD is mounted
+   0   u8   mounted 0/1
+   1   u8   has an HDD object 0/1
+   2   u8   the HDD image is in this file (chunk "HDDI") 0/1
+   3   u8   drive_selected
+   4   u16  ideError          6   u16 ideTrkHigh      8   u16 ideTrkLow
+   10  u16  ideDevHead        12  u16 ideSector       14  u16 ideCount
+   16  u16  ideFeatures       18  u16 ideStatus
+   20  u32  cylinders
+   24  u16  heads             26  u16 sectors         28  u16 firstDataSector
+   30  u16  0
+   --- only if "has an HDD object" = 1:
+   32  u32  tracks            36  u32 heads           40  u32 sectors
+   44  u32  total sectors by the header (HDI)
+   48  u32  totalSectors      52  u32 sector          56  u32 offset (in the sector buffer)
+   60  i32  sectorsLeft
+   64  u8   state (0 disabled, 1 idle, 2 reading, 3 writing)
+   65  3    0
+   68  u32  image length in bytes
+   72  512 x u8  the sector buffer
+   584 str  the HDD file name
+
+4.10 "HDDI"  the HDD image bytes, raw = the image length. Only when the image is saved.
+   If the image is not in the file (SaveToImage({hdd:false})) the loader keeps the HDD that is
+   mounted now if it has the same name and length; otherwise the HDD is absent.
+
+4.11 "TAPE"  the fake tape loader (.BIN / .COD loaded through EMT 36)
+   0   u8   prep 0/1 (waiting for the loader call)
+   1   u8   wr 0/1
+   2   u16  name length N
+   4   u32  data length L
+   8   N x u8  the file name, UTF-8
+   ..  L x u8  the data
+
+4.12 "HOST"  the page around the emulator (it is not the machine; a loader may ignore it:
+            BKSAVE.applyHost = false)
+   0   u8   soundOn          1   u8 overJoystick (the NumPad joystick option)
+   2   u8   boot_parms.ck    3   u8 .isM       4   u8 .rst      5   u8 .bkmode   6   u8 .reset
+   7   u8   flags: bit0 GAME.f is null, bit1 GAME.f2 is null, bit2 GAME.name is null
+   8   u32  GAME.flags
+   12  str  soundcard (the choice in the page)   str sound_sv   str sound_last
+   ..  str  GAME.f   str GAME.f2   str GAME.name   str GAME.adv
+   ..  str  userspeed: the value of the speed selector of the page (e.g. "3MHz", "CS3x")
+   ..  str  usercolor: the value of the colour selector ("WB", "GR4", "COL")
+   The last two strings are absent in a file made without them: the reader uses them only
+   if the chunk has bytes left. The speed is the best one for the program, so it comes back
+   with the state: the selector is set and the page's own handler is run. (The colour mode
+   itself is also in MACH, videoMode.)
+
+5. What the loader does
+-----------------------
+ 1. Checks the signature, the version, the file length, the CRC32, unpacks all chunks
+    and decodes all of them. If anything is wrong it shows a message and the emulator
+    is not touched at all.
+ 2. Sets SMK, restores the floppy drives (new drives are built from the saved
+    images, the old ones are dropped without writing), the HDD, then the memory, the
+    bus device list, the timer, keyboard, sound, tape, the CPU, the key mapper, the host
+    items; redraws the screen.
+ 3. Clears things that belong to the old session: the queued auto keys, the pending
+    file list for loading, and the audio buffer.
+
+6. How the file is used in the page
+-----------------------------------
+ * Save: the "Save" link in bk.htm (before PC:) and in the debug window. The name is
+   <BK10|BK11M[-SMK]>_<disk or tape name>_<date>-<time>.bksave
+ * Load: drop the file on the page, or the [browse] button, or ?URL=...bksave :
+   a name that ends with .bksave goes to LoadFromImage() (BK_MAIN.js).
+ * Size: about 100 KB for a BK-0010, 350 KB with two floppies, more with SMK or an HDD.

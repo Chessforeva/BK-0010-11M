@@ -64,7 +64,11 @@ this.init = function( div_id ) {
 		'<br><div class="dbg0" style="display:inline;"> BP:</div>' +
 		'<input type="text" id="dbg_AddrBP" class="dbg0" value="" size="7" onchange="dbg.setBreakPoint()">' +
 		'</td></tr><tr><td><div id="dbg_asm" class="dbg0"></div></td></tr></table></td>' +
-		'<td width="180"><div id="dbg_regs" class="dbg0"></div></td>' +
+		'<td width="180">' +
+		/* upd-21.12.26 Save/Load of the state, see bksave.js */
+		'<div title="To save .bksave" onclick="download_bksave()" style="display:inline;cursor:pointer">' +
+		'<font color="brown" SIZE="2"><b><u>Save</u></b></font></div>' +
+		'<div id="dbg_regs" class="dbg0"></div></td>' +
 		'<td width="90"><div id="dbg_stack" class="dbg0"></div></td>' + 
 		'<td width="150"><div id="dbg_ports" class="dbg0"></div></td>' +
 		'<td width="150"><input type="text" id="dbg_AddrMem" class="dbg0" value="100000" size="7" onchange="dbg.MemRdrw()"> ' +

@@ -13,11 +13,12 @@
 <!--
 BK-0010-01, BK-0011M emulator HTML5 javascript
 
-version 2.0
+version 3.0
 (07.2021 , added debug mode on F11
  12.2022 , small bugfix for sound
  02.2026 , fullscreen exit to the main window, csave
  03.2026 , sounds updates, smk-512 with .HDI single C: disk
+ 12.2026 , Claude made bksave. Save and let AI find the bug.
  )
 freeware for deployment on any font
 
@@ -65,7 +66,7 @@ var WindoW = winWiHi();
         background-color: #184079;">[browse]</div>
 
 <div id="filesloaded" style="display:inline">
-or drop a .COD .BIN .BKD .IMG .HDI .ROM file here, or zipped.
+or drop a .COD .BIN .BKD .IMG .HDI .ROM .bksave file here, or zipped.
 </div>
 
 <input type="file" id="fileInput" style="display: none;">
@@ -141,7 +142,9 @@ or drop a .COD .BIN .BKD .IMG .HDI .ROM file here, or zipped.
  </select>
  <br>
   <table><tr>
- <td><font size="2"><div id="PCaddr"></div></font></td><td width="4"></td>
+ <td><font size="2"><!-- upd-21.12.26 Save/Load of the state, see bksave.js -->
+<div title="Save the state to a .bksave file" onclick="download_bksave()" style="display:inline;cursor:pointer"><font color="brown"><b><u>Save</u></b></font></div>
+<div id="PCaddr" style="display:inline"></div></font></td><td width="4"></td>
  </tr><tr>
  <td><font size="2"><div id="MHZshow"></div></font></td><td width="4"></td>
  </tr><tr>
@@ -383,6 +386,7 @@ or drop a .COD .BIN .BKD .IMG .HDI .ROM file here, or zipped.
 <script src="BaseBK001x.js"></script>
 <script src="BK_MAIN.js"></script>
 <script src="cheatings.js"></script>
+<script src="bksave.js"></script><!-- upd-21.12.26 Save/Load of the state -->
 
 <script src="TouchController.js"></script>
 

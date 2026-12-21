@@ -16,6 +16,15 @@ KeyMapper = function()
   var rus = false;
   
 
+  // upd-21.12.26  state hooks used by bksave.js
+  // (only the layout flags are state; keys held down at the moment are released)
+  this.saveState = function() { return { rus:rus, capsLocked:capsLocked }; }
+  this.loadState = function(/*object*/ s) {
+    rus = !!s.rus; capsLocked = !!s.capsLocked;
+    nextEvent = 0; nextKey = -1; lastKey = -1; pressedKey = false;
+    self.spckey.alt = 0; self.spckey.ctrl = 0; self.spckey.shift = 0;
+  }
+
   this.setRus = function() { pushKey(14); rus = true; }	/*RUS*/
   this.setLat = function() { pushKey(15); rus = false; } /*LAT*/
   this.isRus = function() { return rus; }

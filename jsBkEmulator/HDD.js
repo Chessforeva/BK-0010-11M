@@ -119,6 +119,22 @@ HDD = function( diskName, diskData )
       state = HDState.DISABLED;
    }
 
+   // upd-21.12.26  state hooks used by bksave.js
+   this.saveState = function() {
+      return { name:self.imageName, image:self.hddImage, tracks:self.HDDStru.tracks,
+               heads:self.HDDStru.heads, sectors:self.HDDStru.sectors,
+               stTotal:self.HDDStru.totalSectors, totalSectors:totalSectors,
+               sector:sector, offset:offset, sectorsLeft:sectorsLeft, state:state,
+               rw:rwBuffer };
+   }
+   this.loadState = function(/*object*/ s) {
+      self.HDDStru.tracks = s.tracks; self.HDDStru.heads = s.heads;
+      self.HDDStru.sectors = s.sectors; self.HDDStru.totalSectors = s.stTotal;
+      totalSectors = s.totalSectors; sector = s.sector; offset = s.offset;
+      sectorsLeft = s.sectorsLeft; state = s.state;
+      for(var i=0;i<SECTOR_LENGTH;i++) rwBuffer[i] = s.rw[i];
+   }
+
 
    this.enabled = function() {
       return (state != HDState.DISABLED);

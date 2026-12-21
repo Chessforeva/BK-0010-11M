@@ -20,6 +20,19 @@ K1801VM1 = function()
   var /*int[]*/eaMemCycles = [ 0, 12, 12, 20, 12, 20, 20, 28 ];
   
   this.regs = r;
+
+  // upd-21.12.26  state hooks used by bksave.js (Save/Load of the active state)
+  this.saveState = function()
+  {
+    return { regs:r.slice(0,8), psw:psw, state:state, gotIrq:gotIrq,
+             intvector:intvector, cycles:self.Cycles };
+  }
+  this.loadState = function(/*object*/ s)
+  {
+    for(var i=0;i<8;i++) r[i] = s.regs[i];		// keep the same array: this.regs
+    psw = s.psw; state = s.state; gotIrq = s.gotIrq;
+    intvector = s.intvector; self.Cycles = s.cycles;
+  }
   
   function gen_opcodes()
   {

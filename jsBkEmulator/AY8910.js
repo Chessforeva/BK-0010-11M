@@ -39,6 +39,25 @@ AY8910 = function()
    for(var i=0;i<16;i++) ayRegs[i]=0;
   }
 
+  // upd-21.12.26  state hooks used by bksave.js
+  this.saveState = function()
+  {
+    return { regs:ayRegs.slice(0,16), R:R, tones:tones.slice(0,3), toneCntrs:toneCntrs.slice(0,3),
+             toneToggles:toneToggles.slice(0,3), ePeriod:ePeriod, eCntr:eCntr, e:e, ne:ne, st:st,
+             nSR:nSR, nPeriod:nPeriod, nCntr:nCntr, mix:mix, U:U.slice(0,3),
+             xSubPos:xSubPos, cy16:cy16 };
+  }
+  this.loadState = function(/*object*/ s)
+  {
+    var i;
+    for(i=0;i<16;i++) ayRegs[i] = s.regs[i];
+    for(i=0;i<3;i++) { tones[i]=s.tones[i]; toneCntrs[i]=s.toneCntrs[i];
+                       toneToggles[i]=s.toneToggles[i]; U[i]=s.U[i]; }
+    R = s.R; ePeriod = s.ePeriod; eCntr = s.eCntr; e = s.e; ne = s.ne; st = s.st;
+    nSR = s.nSR; nPeriod = s.nPeriod; nCntr = s.nCntr; mix = s.mix;
+    xSubPos = s.xSubPos; cy16 = s.cy16;
+  }
+
   function /*void*/updateNoise() {
     if (nSR & 1) {
       nSR ^= 0x12000;

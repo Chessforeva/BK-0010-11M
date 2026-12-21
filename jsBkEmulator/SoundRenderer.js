@@ -43,6 +43,20 @@ SoundRenderer = function()
   this.sound_last = 1;	// 1 x sample ...
   
   this.setSynth = function(S) { synth = S; }
+
+  // upd-21.12.26  state hooks used by bksave.js
+  // Only the emulated signal state is saved. The audio buffer is host-side, it is dropped.
+  this.saveState = function()
+  {
+    return { cycles:self.cycles, ofs:ofs, xAcc:xAcc, val:val, bitVal:bitVal,
+             covoxVal:covoxVal, synthVal:synthVal, covox:self.covox, dirty:self.dirty };
+  }
+  this.loadState = function(/*object*/ s)
+  {
+    self.cycles = s.cycles; ofs = s.ofs; xAcc = s.xAcc; val = s.val; bitVal = s.bitVal;
+    covoxVal = s.covoxVal; synthVal = s.synthVal; self.covox = s.covox; self.dirty = s.dirty;
+    B = []; Bpos = 0; Bz = 0; Bclr = 0; adjspd = 0; last = [0,0,0]; Bzc = 0;
+  }
   
   this.setSound = function(on) {
 

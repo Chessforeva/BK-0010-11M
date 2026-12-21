@@ -121,6 +121,9 @@ Joystick = function()
     state = newState;
   }
 
+  // upd-21.12.26  used by bksave.js (setState above is the loader)
+  /*int*/this.getState = function() { return state; }
+
   /*short*/this.getIO = function()
   {
     var /*short*/acc = 0;

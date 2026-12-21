@@ -1480,6 +1480,92 @@ this.smk_writeWordBrute = function(/*int*/addr, /*short*/data) {
   this.getSoundGuess = function() { return synth_guess; }
   this.setDirtyCovox = function() { srend.dirty = true; }
   
+  //----------------------------------------------------------------------
+  // upd-21.12.26  state hooks used by bksave.js
+  //  The format and the file operations live in bksave.js, here are only
+  //  the accessors to the private variables of this closure.
+  //----------------------------------------------------------------------
+
+  // plugin ids (the order of the list matters, it is saved as it is)
+  function pluginId(p) {
+	if(p===timer) return 1;
+	if(p===keyboard) return 2;
+	if(p===sregs) return 3;
+	if(typeof(fdc)!="undefined" && p===fdc) return 4;
+	if(typeof(hdc0)!="undefined" && p===hdc0) return 5;
+	if(typeof(hdc)!="undefined" && p===hdc) return 6;
+	return 0;
+  }
+  function pluginById(id) {
+	switch(id) {
+	case 1: return timer;
+	case 2: return keyboard;
+	case 3: return sregs;
+	case 4: return fdc;
+	case 5: return hdc0;
+	case 6: return hdc;
+	}
+	return null;
+  }
+
+  this.saveState = function()
+  {
+	var i, ids = [], r = [], w = [];
+	for(i=0;i<plugins.length;i++) ids.push( pluginId(plugins[i]) );
+	for(i=0;i<8;i++) { r.push(mmap_readable[i] ? 1 : 0); w.push(mmap_writeable[i] ? 1 : 0); }
+	return {
+		is11M:is11M, videoMode:videoMode, dsks:self.dsks, hdds:self.hdds,
+		smkCREnabled:smkCREnabled, disableSlot100:disableSlot100,
+		syswritereg:syswritereg, iowritereg:iowritereg, ioreadreg:ioreadreg,
+		scrollReg:scrollReg, paletteReg:paletteReg, sysmmapreg:sysmmapreg, oldSMKCR:oldSMKCR,
+		rom160length:rom160length, page160length:page160length, synth_guess:synth_guess,
+		mmapReadable:mmapReadable, mmapWriteable:mmapWriteable, mmapSpecial:mmapSpecial,
+		mmap:mmap.slice(0,8), mmapR:r, mmapW:w, mMap:mMap.slice(0,32),
+		plugins:ids,
+		memory:memory,					// a reference, bksave.js only reads it
+		timer:timer.saveState(), keyboard:keyboard.saveState(), joystick:joystick.getState(),
+		srend:srend.saveState(), synth:synth.saveState(),
+		tape:self.FakeTape				// a reference, bksave.js only reads it
+		};
+  }
+
+  // fdc,hdc must be loaded before this call (they are the plugins), and SMK must be set
+  this.loadState = function(/*object*/ s)
+  {
+	var i;
+	is11M = s.is11M; videoMode = s.videoMode; self.dsks = s.dsks; self.hdds = s.hdds;
+	smkCREnabled = s.smkCREnabled; disableSlot100 = s.disableSlot100;
+	syswritereg = s.syswritereg; iowritereg = s.iowritereg; ioreadreg = s.ioreadreg;
+	scrollReg = s.scrollReg; paletteReg = s.paletteReg; sysmmapreg = s.sysmmapreg;
+	oldSMKCR = s.oldSMKCR; rom160length = s.rom160length; page160length = s.page160length;
+	synth_guess = s.synth_guess;
+	mmapReadable = s.mmapReadable; mmapWriteable = s.mmapWriteable; mmapSpecial = s.mmapSpecial;
+	for(i=0;i<8;i++) { mmap[i] = s.mmap[i]; mmap_readable[i] = !!s.mmapR[i];
+						mmap_writeable[i] = !!s.mmapW[i]; }
+	for(i=0;i<32;i++) mMap[i] = s.mMap[i];
+
+	plugins.length = 0;
+	for(i=0;i<s.plugins.length;i++) plugins.push( pluginById(s.plugins[i]) );
+
+	var m = s.memory, n = m.length;
+	memory.length = n;
+	for(i=0;i<n;i++) memory[i] = m[i];
+
+	timer.loadState(s.timer); keyboard.loadState(s.keyboard); joystick.setState(s.joystick);
+	srend.loadState(s.srend); synth.loadState(s.synth);
+
+	var t = self.FakeTape, q = s.tape;
+	t.prep = q.prep; t.wr = q.wr; t.filename = q.filename; t.bytes = q.bytes;
+
+	var p = self.perf; self.perf = 0;		// redraw anyway, whatever the speed hacks are
+	scrdefs();
+	self.perf = p;
+  }
+
+  // upd-21.12.26  the same names as in the UKNC emulator (the work is done in bksave.js)
+  this.SaveToImage = function() { return SaveToImage(); }
+  this.LoadFromImage = function(/*uint8_t[] */ I8) { return LoadFromImage(I8); }
+
   init();
   
   memLoads0();

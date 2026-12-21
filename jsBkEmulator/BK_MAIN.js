@@ -144,7 +144,7 @@ function FPSloop( onetime )
 }
 
 function ck_extension( file, ext ) {
-	return (file.toLowerCase().lastIndexOf(ext.toLowerCase()) == (file.length-4));
+	return (file.toLowerCase().lastIndexOf(ext.toLowerCase()) == (file.length-ext.length));	// upd-21.12.26 was (file.length-4), now any extension
 }
 
 _GBIN = {
@@ -164,7 +164,7 @@ Gbin.onGotAll=function(A)
 		var L = A.length;
 		if(L<=1) return;	// Will process it on onGot()
 	
-		var extensions = [".hdi",".bkd",".img",".rom",".bin",".cod"];		
+		var extensions = [".hdi",".bkd",".img",".rom",".bin",".cod",".bksave"];		// upd-21.12.26 .bksave
 				
 		var fn,bytes,l;
 		for(var i=0;i<L;i++) {
@@ -197,6 +197,10 @@ Gbin.onGot=function(filename, bytes) {
 function _gotFile(filename, bytes) {
 	GAME.f2=filename;	// just save
 	var f = filename.toUpperCase();
+	if(f.length>7 && f.substr(f.length-7)==".BKSAVE") {		// upd-21.12.26 the saved state
+		LoadFromImage(bytes, filename);					// see bksave.js
+		return;
+		}
 	if(f.indexOf(".ROM")>0) {
 		//cpu.reset();
 		base.loadROM(filename, bytes);

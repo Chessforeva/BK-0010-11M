@@ -42,6 +42,38 @@ HDDController = function()
 	var /*HDD*/ drive = null;
 	var drive_selected = 0;
 
+	// upd-21.12.26  state hooks used by bksave.js
+	// s.hdd.image == null means the image was not stored: keep the mounted one if it is the same
+	this.saveState = function() {
+		return { mounted:mounted, ideError:ideError, ideTrkHigh:ideTrkHigh, ideTrkLow:ideTrkLow,
+			ideDevHead:ideDevHead, ideSector:ideSector, ideCount:ideCount,
+			ideFeatures:ideFeatures, ideStatus:ideStatus, cylinders:cylinders, heads:heads,
+			sectors:sectors, firstDataSector:firstDataSector, drive_selected:drive_selected,
+			hdd:(drive!=null ? drive.saveState() : null) };
+	}
+	this.loadState = function(/*object*/ s) {
+		var h = null, q = s.hdd;
+		if(q!=null) {
+			if(q.image!=null) {
+				h = new HDD(q.name, q.image);
+				h.loadState(q);
+				}
+			else if(drive!=null && drive.imageName==q.name &&
+					drive.hddImage.length==q.imageLength) {
+				h = drive;
+				h.loadState(q);
+				}
+			}
+		drive = h; self.hdd = h;
+		mounted = (h!=null) && s.mounted;
+		ideError = s.ideError; ideTrkHigh = s.ideTrkHigh; ideTrkLow = s.ideTrkLow;
+		ideDevHead = s.ideDevHead; ideSector = s.ideSector; ideCount = s.ideCount;
+		ideFeatures = s.ideFeatures; ideStatus = s.ideStatus; cylinders = s.cylinders;
+		heads = s.heads; sectors = s.sectors; firstDataSector = s.firstDataSector;
+		drive_selected = s.drive_selected;
+		return (h!=null);
+	}
+
 	this.mount = function(/*HDD*/newDrive) {
       if (newDrive != drive) {
          if (drive != null) {

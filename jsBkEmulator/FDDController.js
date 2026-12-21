@@ -200,6 +200,30 @@ FDDController = function()
     return true;
   }
   
+  // upd-21.12.26  state hooks used by bksave.js
+  this.saveState = function() {
+	var j, di = -1, ds = [];
+	for(j=0;j<D.length;j++) {
+		if(D[j]===drive) di = j;
+		ds.push( D[j].saveState() );
+		}
+	return { controlReg:controlReg, seekingMarker:seekingMarker, diskEnabled:diskEnabled,
+			isReadable:isReadable, fstSmk:fstSmk, drive:di, drives:ds };
+  }
+  this.loadState = function(/*object*/ s) {
+	// the old drives are simply dropped: flushing them would write into the old images
+	D = []; self.drives = D;
+	for(var j=0;j<s.drives.length;j++) {
+		var q = s.drives[j];
+		var f = new FloppyDisk(q.name, q.image, q.id);
+		f.loadState(q);
+		D.push(f);
+		}
+	drive = (s.drive>=0 && s.drive<D.length ? D[s.drive] : null);
+	controlReg = s.controlReg; seekingMarker = s.seekingMarker;
+	diskEnabled = s.diskEnabled && (drive!=null); isReadable = s.isReadable; fstSmk = s.fstSmk;
+  }
+
   this.updateTimer = function() {
 	for(var j in D) D[j].updateTimer();
   }

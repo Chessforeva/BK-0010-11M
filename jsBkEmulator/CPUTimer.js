@@ -74,6 +74,17 @@ CPUTimer = function()
     return false;
   }
 
+  // upd-21.12.26  state hooks used by bksave.js
+  this.saveState = function()
+  {
+    return { start:start, count:count, config:config, period:period, cycles:self.cycles };
+  }
+  this.loadState = function(/*object*/ s)
+  {
+    start = s.start; count = s.count; config = s.config;
+    period = s.period; self.cycles = s.cycles;
+  }
+
   /*void*/this.reset = function()
   {
     start = 4608;

@@ -234,6 +234,27 @@ FloppyDisk = function( diskName, diskData, diskId )
     if (verbose) console.log("FDD: selected track " + track);
   }
 
+  // upd-21.12.26  state hooks used by bksave.js
+  // The raw track (as the head sees it) is saved too, so a write in progress is kept.
+  this.saveState = function()
+  {
+    return { name:self.imageName, id:self.diskId, readOnly:self.readOnly, image:self.imageFile,
+             track:track, P:P, trackDirty:trackDirty, wordChanged:wordChanged,
+             isWriting:isWriting, writingMarker:writingMarker, gotWrite:gotWrite,
+             writeData:writeData, lastHead:lastHead, period:period, cycles:self.cycles,
+             raw:[ rawTrack[0], rawTrack[1] ] };
+  }
+  this.loadState = function(/*object*/ s)
+  {
+    self.readOnly = s.readOnly; self.cycles = s.cycles;
+    track = s.track; P = s.P; period = s.period;
+    wordChanged = s.wordChanged; isWriting = s.isWriting; writingMarker = s.writingMarker;
+    gotWrite = s.gotWrite; writeData = s.writeData; lastHead = s.lastHead;
+    loadTrack();					// fills imageTrack and a fresh raw track from the image
+    for(var h=0;h<2;h++) for(var i=0;i<W;i++) rawTrack[h][i] = s.raw[h][i];
+    trackDirty = s.trackDirty;
+  }
+
   this.unmountImage = function()
   {
     /* when should save */

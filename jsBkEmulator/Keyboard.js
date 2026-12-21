@@ -46,6 +46,16 @@ Keyboard = function()
     return /*(byte)*/(((keycode & 0x80) != 0) ? 188 : 48);
   }
 
+  // upd-21.12.26  state hooks used by bksave.js
+  this.saveState = function()
+  {
+    return { keycode:keycode, status:status, keyDown:keyDown };
+  }
+  this.loadState = function(/*object*/ s)
+  {
+    keycode = s.keycode; status = s.status; keyDown = s.keyDown;
+  }
+
   /*void*/this.reset = function()
   {
     if (!keyDown)
