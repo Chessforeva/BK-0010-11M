@@ -247,3 +247,103 @@ AY8910 = function()
 
   return self;
 }
+
+/*
+  AYBank: several independent AY8910 chips (BK: TurboSound = 2 chips, the player of timeCS uses it).
+  Every chip has its own tone/noise/envelope/mixer registers, outputs are summed.
+  Chips never written to are skipped (cheap). With one chip written (all old software) the
+  result is identical to a plain AY8910.
+
+  Chip selection, as TurboSound does it: a register number 255 (BK: word 0 written to 177714
+  because the emulator inverts the byte) selects chip 0, 254 selects chip 1, 253 chip 2.
+  Such "register" is never passed to the chip. To be safe for the old software, chips 1 and 2
+  can be selected only after the register number 255 has been seen once (a TurboSound aware
+  program always starts with it). Set .turbo=false to switch this off.
+
+  Explicit access: setChipReg(chip,reg), writeChipReg(chip,val).
+  The old calls setRegIndex()/writeReg() go to the current chip.
+*/
+AYBank = function(nChips)
+{
+  var self = this;
+  var chips = [], used = [], idx = [], nUsed = 0, mixed = true, cur = 0, armed = false;
+
+  for(var i=0; i<nChips; i++) { chips.push(new AY8910()); used.push(false); idx.push(0); }
+
+  self.On = false;
+  self.turbo = true;
+  self.chips = chips;
+
+  Object.defineProperty(self, 'mixed', {
+    get: function() { return mixed; },
+    set: function(v) { mixed = v; for(var i=0;i<chips.length;i++) chips[i].mixed = v; }
+  });
+
+  self.activeChips = function() { return nUsed>0 ? nUsed : 1; }
+
+  self.selectChip = function(n) { if(n>=0 && n<chips.length) cur = n; }
+
+  self.setChipReg = function(chip, reg) {
+    idx[chip] = reg;
+    chips[chip].setRegIndex(reg);
+  }
+
+  self.writeChipReg = function(chip, val) {
+    if(!used[chip]) { used[chip] = true; nUsed++; }
+    chips[chip].setRegIndex(idx[chip]);
+    chips[chip].writeReg(val & 255);
+  }
+
+  /* old single-chip API: goes to the current chip */
+  self.setRegIndex = function(r) {
+    if(self.turbo) {
+      if(r===255) { armed = true; cur = 0; return; }
+      if(armed && (r===254 || r===253)) { self.selectChip(255-r); return; }
+    }
+    self.setChipReg(cur, r);
+  }
+  self.writeReg = function(v) { self.writeChipReg(cur, v); }
+
+  self.nextSample = function()
+  {
+    var i, s;
+    if(mixed) {
+      s = 0;
+      for(i=0;i<chips.length;i++) if(used[i]) s += chips[i].nextSample();
+      return s;
+    }
+    var r = [0,0,0];
+    for(i=0;i<chips.length;i++) if(used[i]) {
+      var a = chips[i].nextSample();
+      r[0]+=a[0]; r[1]+=a[1]; r[2]+=a[2];
+    }
+    return r;
+  }
+
+  // upd-21.12.26  state hooks used by bksave.js
+  // chip 0 is returned as before (the "SND " chunk), the rest is in .bank (the "AYB " chunk)
+  self.saveState = function()
+  {
+    var s = chips[0].saveState(), b = { cur:cur, armed:armed, turbo:self.turbo, used:used.slice(), idx:idx.slice(), chips:[] };
+    for(var i=1;i<chips.length;i++) b.chips.push(chips[i].saveState());
+    s.bank = b;
+    return s;
+  }
+  self.loadState = function(s)
+  {
+    var i, b = s.bank;
+    chips[0].loadState(s);
+    nUsed = 0; cur = 0; armed = false;
+    for(i=0;i<chips.length;i++) { used[i] = false; idx[i] = 0; }
+    for(i=1;i<chips.length;i++) { chips[i] = new AY8910(); chips[i].mixed = mixed; }
+    if(b) {
+      for(i=1;i<chips.length && i-1<b.chips.length;i++) chips[i].loadState(b.chips[i-1]);
+      for(i=0;i<chips.length;i++) { used[i] = !!b.used[i]; idx[i] = b.idx[i]|0; }
+      cur = b.cur; armed = !!b.armed; self.turbo = !!b.turbo;
+    }
+    else used[0] = true;		// an old file: only chip 0 existed
+    for(i=0;i<chips.length;i++) if(used[i]) nUsed++;
+  }
+
+  return self;
+}

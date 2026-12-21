@@ -152,6 +152,34 @@ Conventions
    The audio buffer that is going to the sound card is not saved (it is only a few
    milliseconds, the host drops it on load).
 
+4.6b "AYB "  the extra AY chips of the AYBank (TurboSound)   10 + 92 per chip (n=3: 194 bytes)
+   Optional. Chip 0 is always stored in "SND ", so an older loader that skips
+   "AYB " still gets chip 0, and a file without "AYB " loads as a single chip.
+   0   u8   n, the number of chips in the bank (3)
+   1   u8   cur, the chip that gets the register selects now
+   2   u8   turbo 0/1 (reg 255/254/253 selects a chip)
+   3   u8   armed 0/1 (reg 255 was seen, so 254/253 are chip selects)
+   4   n x u8  used flags (the chip has been written to)
+   4+n n x u8  idx, the last selected register of each chip
+   then (n-1) chips, number 1..n-1, 92 bytes each:
+     0   16 x u8  AY registers 0..15
+     16  i16  R, the selected register, -1 = none
+     18  3 x u16  tones A,B,C
+     24  3 x i32  tone counters
+     36  3 x u8   tone toggles
+     39  u8   st
+     40  u32  ePeriod
+     44  i32  eCntr
+     48  i32  e
+     52  i32  ne
+     56  u32  nSR
+     60  i32  nPeriod
+     64  i32  nCntr
+     68  i32  mix
+     72  3 x i32  U
+     84  i32  xSubPos
+     88  i32  cy16
+
 4.7  "FDC "  the floppy controller 177130..177132   8 bytes
    0   u16  controlReg
    2   u8   seekingMarker 0/1

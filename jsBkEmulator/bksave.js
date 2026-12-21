@@ -304,6 +304,51 @@ function encSND(S) {
 	return w.out();
 }
 
+// "AYB ": the AY chips 1 and 2 of the AYBank (chip 0 is in "SND "), see bksave.txt 4.6b
+function wrAY(w, a) {
+	var i;
+	for (i = 0; i < 16; i++) w.u8(a.regs[i]);
+	w.i16(a.R);
+	for (i = 0; i < 3; i++) w.u16(a.tones[i]);
+	for (i = 0; i < 3; i++) w.i32(a.toneCntrs[i]);
+	for (i = 0; i < 3; i++) w.u8(a.toneToggles[i]);
+	w.u8(flag(a.st));
+	w.u32(a.ePeriod); w.i32(a.eCntr); w.i32(a.e); w.i32(a.ne); w.u32(a.nSR);
+	w.i32(a.nPeriod); w.i32(a.nCntr); w.i32(a.mix);
+	for (i = 0; i < 3; i++) w.i32(a.U[i]);
+	w.i32(a.xSubPos); w.i32(a.cy16);
+}
+function rdAY(r) {
+	var a = { regs: [], tones: [], toneCntrs: [], toneToggles: [], U: [] }, i;
+	for (i = 0; i < 16; i++) a.regs.push(r.u8());
+	a.R = r.i16();
+	for (i = 0; i < 3; i++) a.tones.push(r.u16());
+	for (i = 0; i < 3; i++) a.toneCntrs.push(r.i32());
+	for (i = 0; i < 3; i++) a.toneToggles.push(r.u8());
+	a.st = !!r.u8();
+	a.ePeriod = r.u32(); a.eCntr = r.i32(); a.e = r.i32(); a.ne = r.i32(); a.nSR = r.u32();
+	a.nPeriod = r.i32(); a.nCntr = r.i32(); a.mix = r.i32();
+	for (i = 0; i < 3; i++) a.U.push(r.i32());
+	a.xSubPos = r.i32(); a.cy16 = r.i32();
+	return a;
+}
+function encAYB(b) {
+	var w = new Wr(256), i, n = b.chips.length + 1;
+	w.u8(n); w.u8(b.cur); w.u8(flag(b.turbo)); w.u8(flag(b.armed));
+	for (i = 0; i < n; i++) w.u8(flag(b.used[i]));
+	for (i = 0; i < n; i++) w.u8(b.idx[i] & 255);
+	for (i = 0; i < b.chips.length; i++) wrAY(w, b.chips[i]);
+	return w.out();
+}
+function decAYB(u) {
+	var r = new Rd(u), b = { used: [], idx: [], chips: [] }, i, n = r.u8();
+	b.cur = r.u8(); b.turbo = !!r.u8(); b.armed = !!r.u8();
+	for (i = 0; i < n; i++) b.used.push(!!r.u8());
+	for (i = 0; i < n; i++) b.idx.push(r.u8());
+	for (i = 1; i < n; i++) b.chips.push(rdAY(r));
+	return b;
+}
+
 function encFDC(f) {
 	var w = new Wr(8);
 	w.u16(f.controlReg); w.u8(flag(f.seekingMarker)); w.u8(flag(f.diskEnabled));
@@ -604,6 +649,7 @@ self.SaveToImage = function (opts) {
 	list.push(["TIMR", encTIMR(S.base.timer)]);
 	list.push(["KBD ", encKBD(S)]);
 	list.push(["SND ", encSND(S)]);
+	if (S.base.synth.bank) list.push(["AYB ", encAYB(S.base.synth.bank)]);
 	list.push(["FDC ", encFDC(S.fdc)]);
 	for (i = 0; i < S.fdc.drives.length; i++) list.push(["FDD" + i, encFDD(S.fdc.drives[i])]);
 	var withHdd = (opts.hdd !== false);
@@ -686,7 +732,7 @@ function parse(I8) {
 	else P.base.timer = { start: 4608, count: 65535, config: 65280, period: 128, cycles: P.cpu.cycles };
 	if (ch["KBD "]) { var k = decKBD(ch["KBD "]); P.base.keyboard = k.keyboard; P.keymap = k.keymap; P.base.joystick = k.joystick; }
 	else { P.base.keyboard = { keycode: 0, status: 64, keyDown: false }; P.keymap = { rus: false, capsLocked: false }; P.base.joystick = 0; }
-	if (ch["SND "]) { var s = decSND(ch["SND "]); P.base.srend = s.srend; P.base.synth = s.synth; }
+	if (ch["SND "]) { var s = decSND(ch["SND "]); P.base.srend = s.srend; P.base.synth = s.synth; if (ch["AYB "]) P.base.synth.bank = decAYB(ch["AYB "]); }
 	else {
 		P.base.srend = { cycles: P.cpu.cycles, ofs: 0, xAcc: 0, val: -16, bitVal: -16, covoxVal: 0, synthVal: 0, covox: false, dirty: false };
 		P.base.synth = { regs: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], R: -1, tones: [0,0,0], toneCntrs: [0,0,0], toneToggles: [0,0,0],

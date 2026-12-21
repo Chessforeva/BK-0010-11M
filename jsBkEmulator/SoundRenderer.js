@@ -261,6 +261,15 @@ SoundRenderer = function()
     if(!self.On) bitVal = -16;
   }
 
+  // Browser clamps output to [-1,1] and a hard clamp is heard as crackle.
+  // Linear up to 0.8, then smoothly bends towards 1.0
+  function softLimit(x) {
+    var a = (x<0 ? -x : x);
+    if(a <= 0.8) return x;
+    a = 0.8 + 0.2*Math.tanh((a-0.8)/0.2);
+    return (x<0 ? -a : a);
+  }
+
   function cSum(A) {
 
     var g,c;
@@ -274,13 +283,13 @@ SoundRenderer = function()
 			//val+=(c>32?32: (c<-32?-32:c));	// smoothing
 			val += c;
 
-			g = val;	
-			g /= 10;				// This sounds much better
+			g = softLimit( val / (10 * synth.activeChips()) );	// 10 per chip, so more chips will not overflow
 	
 			}
 		else {
 	
-			g = synthVal;		// independent 3 channels, may be slow 
+			var nn = 2 * synth.activeChips();		// independent 3 channels, may be slow. Was x1 (hard clipped over 1.0); 2 keeps it loud, soft limiter does the rest
+			g = [ softLimit(synthVal[0]/nn), softLimit(synthVal[1]/nn), softLimit(synthVal[2]/nn) ];
 			synthVal=0; val=0;
 			}
 		}

@@ -64,7 +64,7 @@ BaseBK001x = function()
   var plugins = [];
 
   var /*SoundRenderer*/ srend = new SoundRenderer();
-  var /*AY8910*/ synth = new AY8910();
+  var /*AYBank*/ synth = new AYBank(3);	// independent AY8910 chips, selected as TurboSound does (see AY8910.js)
   var synth_guess = 0;			// 0 - none, 1-speaker, 2 - covox or 8910
   var /*int*/tapeDelay = 0;
   var /*long*/lastTape = 0;
@@ -1478,6 +1478,7 @@ this.smk_writeWordBrute = function(/*int*/addr, /*short*/data) {
   this.sound_clear_allow = function(yn) { srend.allowClear = yn; }
   this.setSoundLasting = function(N) { srend.sound_last = N; }
   this.getSoundGuess = function() { return synth_guess; }
+  this.setTurboSound = function(on) { synth.turbo = !!on; }	// TurboSound chip select by AY register 255/254/253 (on by default)
   this.setDirtyCovox = function() { srend.dirty = true; }
   
   //----------------------------------------------------------------------

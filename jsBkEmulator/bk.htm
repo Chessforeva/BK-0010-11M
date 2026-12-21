@@ -18,7 +18,7 @@ version 3.0
  12.2022 , small bugfix for sound
  02.2026 , fullscreen exit to the main window, csave
  03.2026 , sounds updates, smk-512 with .HDI single C: disk
- 12.2026 , Claude made bksave. Save and let AI find the bug.
+ 12.2026 , Claude solved some AY sound issues and made bksave. Save and let AI find the bug.
  )
 freeware for deployment on any font
 
@@ -118,6 +118,7 @@ or drop a .COD .BIN .BKD .IMG .HDI .ROM .bksave file here, or zipped.
   <option value="20MBhdd">20Mb HDD C:</option>
   <option value="CVXS">ANDOS Covox demos</option>
   <option value="MzRz">MusicRelease demo</option>
+  <option value="TimeCS">TimeCS music demo</option>  
   <option value="Lecsic">Lecsicon music demo</option>  
   <option value="Ecsit">Ecsit music demo</option>
   <option value="smk_tired">Bit tired demo</option>
@@ -531,6 +532,8 @@ function userBoot() {
  case "20MBhdd": LOADDSK[0]="mb20.zip"; GoDisks(); break;
  case "CVXS": startdisks(1,["covoxs.zip"],1); sHelper(8,4); sound_sv="cvx"; break; 
  case "MzRz": startdisks(1,["MZRLSE.zip"],1); sColor(3); sHelper(5,1); sound_sv="8910c3"; break;
+ case "TimeCS": base.setSMK11Model(); startdisks(1,["TimeCS.zip"],1); _add_gm_adv(2); cpu.reset();
+		sColor(9); sHelper(5,6); sound_sv="8910mx"; break;
  case "Lecsic": base.setSMK11Model(); startdisks(1,["lecsicon.zip"],1); _add_gm_adv(2); cpu.reset();
 		sColor(9); sHelper(5,6); sound_sv="8910mx"; break;
  case "Ecsit": base.setSMK11Model(); startdisks(1,["ECSIT.zip"],1); _add_gm_adv(2); cpu.reset();
