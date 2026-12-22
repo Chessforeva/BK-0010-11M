@@ -86,9 +86,8 @@ cheatings = new function(){
 
  switch(n) {
  case "VALLEY.BIN":
-	if((GAME.flags&1)==0) {
+	if(!valleyHooked) {
 		setInterval('cheatings.valleyInit()',1000);	// VALLEY.BIN sprite flicker workaround, see cheatings.valleyInit
-		GAME.flags|=1;
 	}
 
 	base.writeWord(3140,9<<8); // set lives always =9
