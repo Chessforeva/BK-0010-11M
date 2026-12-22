@@ -97,10 +97,10 @@ CPUTimer = function()
     var /*int*/a = 128;
 
     if ( data & 0x40 ) {
-      a <<= 2;
+      a <<= 4;
     }
     if ( data & 0x20 ) {
-      a <<= 4;
+      a <<= 2;
     }
     
     period = a;

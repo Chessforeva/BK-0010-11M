@@ -67,12 +67,14 @@ SoundRenderer = function()
 		
 	if(A==null) { soundOn=0; return; }	// wtf
 	context = new A();
+	BK_AY.setRate(context.sampleRate + 10);
 	if(typeof(context.createScriptProcessor)=="undefined") {
 		context = null; soundOn=0; return;
 	}
 	
 	P = context.createScriptProcessor(4096, 3, 3);
 	if(P!=null) P.onaudioprocess = onAudio;
+	adjustSpeed(true);	// now the output sample rate is known
 	}
 
   if(context != null && P!=null) {
@@ -215,9 +217,9 @@ SoundRenderer = function()
     var S = BK_speed, spd = (c ? (S.mhz ? S.mhz : S.cyc*S.fps) : S.avgCycles);
 	
 	/* cycles per sample */
-    var C = (spd / 48010)|0; /*better be prepared on time >=48000*/
+    var rate = (context ? context.sampleRate : 48000) + 10; /*better be prepared on time*/
 	
-    xCPS = (C * 4096);	
+    xCPS = Math.round(spd * 4096 / rate);	// with the fraction
   }
   
   this.adjConstSpeed = function()  { adjustSpeed(true); };

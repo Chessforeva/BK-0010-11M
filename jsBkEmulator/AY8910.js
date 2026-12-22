@@ -1,4 +1,10 @@
 
+/* BK: AY clock = 12MHz/7 = 1.714286 MHz (BKEmu). xCps = 64 * (nextCycle() calls per sample + 1),
+   calls per sample = 2 * clock / sampleRate. SoundRenderer sets the real output rate. */
+var BK_AY = { clock:1714286, xCps:0 };
+BK_AY.setRate = function(rate) { BK_AY.xCps = Math.round(64*(2*BK_AY.clock/rate + 1)); };
+BK_AY.setRate(48010);
+
 AY8910 = function()
 {
   var self = this;
@@ -34,8 +40,8 @@ AY8910 = function()
   
   function init()
   {
-   xCps = 4000;	//~62.5 cycles per sample
-   c32 = 4000 * 32; // may be splitted from xCaps
+   xCps = BK_AY.xCps;
+   c32 = xCps * 32; // may be splitted from xCaps
    for(var i=0;i<16;i++) ayRegs[i]=0;
   }
 
@@ -140,6 +146,7 @@ AY8910 = function()
   
   function nextMixed()
   {
+      xCps = BK_AY.xCps; c32 = xCps * 32;
       var /*int*/step = 64 - xSubPos;
       var /*int*/Rem = xCps-step;
       
@@ -165,6 +172,7 @@ AY8910 = function()
  /*int*/this.nextSample = function()
   {
       if(self.mixed) return nextMixed();
+      xCps = BK_AY.xCps; c32 = xCps * 32;
       
       var /*int*/step = 64 - xSubPos;
       var /*int*/Rem = xCps-step;
@@ -194,7 +202,7 @@ AY8910 = function()
         for (var i=0; i<3; ++i)
 		{ var j=i<<1; tones[i] = ((ayRegs[j] | (ayRegs[j+1] << 8)) & 0xFFF); }
       } else if ((R == 12) || (R == 11)) {
-        ePeriod = (ayRegs[11] | (ayRegs[12] << 8));
+        ePeriod = (ayRegs[11] | (ayRegs[12] << 8)) << 1;	// 16 steps here, the real envelope lasts 256*EP/clock
       } else if (R == 6) {
         data &= 0x1F;
         nPeriod = (data*2);

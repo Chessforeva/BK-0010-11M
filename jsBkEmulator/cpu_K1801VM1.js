@@ -17,7 +17,6 @@ K1801VM1 = function()
   var /*short*/intvector = 0;
   var /*QBusReadDTO*/ readDTO = QBusReadDTO(-1);
   /*long*/self.Cycles = 0;
-  var /*int[]*/eaMemCycles = [ 0, 12, 12, 20, 12, 20, 20, 28 ];
   
   this.regs = r;
 
@@ -64,6 +63,69 @@ K1801VM1 = function()
     Op(35840,c,65); Op(35904,c,66); Op(35968,c,67); Op(36032,c,68); Op(36096,c,69);
     Op(36288,c,70); Op(36864,a,71); Op(40960,a,72); Op(45056,a,73); Op(49152,a,74);
     Op(53248,a,75); Op(57344,a,76);
+  }
+
+  /* Instruction timings from BKEmu (CPU.cpp). Index 0 = BK-0010, 1 = BK-0011M.
+     One full value per opcode, chosen by the addressing modes. */
+  var TM = [ new Uint16Array(65536), new Uint16Array(65536) ];
+  var /*int*/TMi = 0;	// the model of the current instruction
+  var T_WAIT = [12,16], T_INT = [80,96], T_BUSERR = 64;
+
+  function gen_timings()
+  {
+    var T = [
+    { /* BK-0010 */
+      base:12, halt:68, rti:40, reset:1140, br:16, rts:32, mark:56, emt:64, iot:104, sob:20, unk:80,
+      TST:[12,24,24,36,28,40,36,48], CLR:[12,28,28,40,32,44,40,52], MTPS:[24,32,32,44,36,48,44,56],
+      XOR:[12,32,32,44,32,44,44,56], JMP:[ 8,20,24,32,24,32,32,44], JSR: [ 8,32,36,40,36,40,40,52],
+      MOV:[ 12,32,36,44,36,44,44,56,  28,40,40,48,40,48,48,60,  28,40,40,48,40,48,48,60,  40,52,52,60,52,60,60,72,
+            28,44,44,52,44,52,52,64,  40,56,56,64,56,64,64,76,  40,52,52,60,52,60,60,72,  52,64,64,72,64,72,72,84 ],
+      CMP:[ 12,32,32,44,32,44,44,56,  28,36,36,48,36,48,48,60,  28,36,36,48,36,48,48,60,  40,48,48,60,48,60,60,72,
+            28,40,40,52,40,52,52,64,  40,52,52,64,52,64,64,76,  40,48,48,60,48,60,60,72,  52,60,60,72,60,72,72,84 ],
+      BIS:[ 12,36,36,48,36,48,48,60,  28,40,40,52,40,52,52,64,  28,40,40,52,40,52,52,64,  40,52,52,64,52,64,64,76,
+            28,44,44,56,44,56,56,68,  40,56,56,68,56,68,68,80,  40,52,52,64,52,64,64,76,  52,64,64,76,64,76,76,88 ]
+    },
+    { /* BK-0011M, 4MHz */
+      base:16, halt:96, rti:48, reset:1140, br:16, rts:32, mark:56, emt:80, iot:128, sob:21, unk:96,
+      TST:[16,32,32,40,32,40,40,48], CLR:[16,37,37,48,37,48,48,58], MTPS:[26,37,37,48,37,48,48,58],
+      XOR:[16,37,37,48,40,48,48,58], JMP:[ 8,24,26,37,26,37,37,48], JSR: [ 8,32,37,48,37,48,48,58],
+      MOV:[ 16,32,40,48,40,48,48,64,  32,48,48,64,48,64,64,72,  32,48,48,64,48,64,64,72,  40,56,64,64,64,72,64,80,
+            32,48,48,64,48,64,64,72,  40,56,64,64,64,72,64,80,  40,56,64,64,64,72,64,80,  48,64,72,80,72,80,80,96 ],
+      CMP:[ 16,32,32,48,32,48,48,56,  32,48,48,56,48,56,56,64,  32,48,48,56,48,56,56,64,  40,56,56,64,56,64,64,80,
+            32,48,48,56,48,56,56,64,  40,56,56,64,56,64,64,80,  40,56,56,64,56,64,64,80,  48,64,64,80,64,80,80,80 ],
+      BIS:[ 16,42,42,53,42,53,53,64,  32,48,48,64,53,64,64,72,  32,48,48,64,53,64,64,72,  40,64,64,72,64,74,72,80,
+            32,48,48,64,53,64,64,72,  40,64,64,72,64,74,72,80,  40,64,64,72,64,74,72,80,  48,72,72,80,74,85,80,96 ]
+    } ];
+
+    for(var m=0;m<2;m++) for(var insn=0;insn<65536;insn++)
+    {
+      var t=T[m], op=opdec[insn], dm=(insn>>>3)&7, two=((insn>>>9)&7)*8+dm, c;
+      switch(op)
+      {
+      case 3: case 10: case 11: c=t.halt; break;
+      case 4: case 14: case 15: c=t.base; break;
+      case 5: case 9: c=t.rti; break;
+      case 6: case 7: c=t.iot; break;
+      case 8: c=t.reset; break;
+      case 12: c=(dm ? t.JMP[dm] : 0); break;	// JMP R is an error, only the trap
+      case 13: c=t.rts; break;
+      case 24: c=(dm ? t.JSR[dm] : 0); break;
+      case 32: case 64: c=t.TST[dm]; break;
+      case 37: c=t.mark; break;
+      case 39: case 71: c=t.MOV[two]; break;
+      case 40: case 41: case 72: case 73: c=t.CMP[two]; break;
+      case 42: case 43: case 44: case 74: case 75: case 76: c=t.BIS[two]; break;
+      case 45: c=t.XOR[dm]; break;
+      case 46: c=t.sob; break;
+      case 55: case 56: c=t.emt; break;
+      case 69: c=t.MTPS[dm]; break;
+      default:
+        if((op>=17 && op<=23) || (op>=47 && op<=54)) c=t.br;
+        else if((op>=16 && op<=38) || (op>=57 && op<=70)) c=t.CLR[dm];
+        else c=t.unk;
+      }
+      TM[m][insn] = c;
+    }
   }
 
   this.setTrace = function(to) { trace = to; }
@@ -237,8 +299,6 @@ K1801VM1 = function()
     var /*int*/mode = mmode >>> 3 & 0x7;
     var /*short*/ea = r[i];
 
-    cycles(eaMemCycles[mode]);
-
     switch (mode)
     {
     case 0:
@@ -298,6 +358,7 @@ K1801VM1 = function()
   function /*void*/busError()
   {
   /* on BK0010 ignorable busError on 1140: MOV #42400,@#177662 */
+    cycles(T_BUSERR);
     trap(4);
   }
 
@@ -452,7 +513,6 @@ K1801VM1 = function()
       if (trace)
         noteReg(dd);
     } else {
-      cycles(4);
       if (!(base.writeWord(ea, /*(short)*/dst&0xFFFF>>>0))) {
         busError();
         return false;
@@ -592,7 +652,6 @@ K1801VM1 = function()
       if (trace)
         noteReg(dd);
     } else {
-      cycles(4);
       if (!(base.writeByte(ea, /*(byte)*/dst))) {
         busError();
         return false;
@@ -657,14 +716,10 @@ K1801VM1 = function()
       }
       setNZByWordValue(src, true, setflags);
 
-      if (ss <= 7)
-        cycles(8);
       return true;
     case 41: /*BIT*/
       dst &= src;
       setNZByWordValue(dst, true, psw & 1);
-      if (ss <= 7)
-        cycles(8);
       return true;
     case 42: /*BIC*/
       dst &= (src ^ 0xFFFF)>>>0;
@@ -705,10 +760,6 @@ K1801VM1 = function()
       if (trace)
         noteReg(dd);
     } else {
-      if (ss <= 7)
-        cycles(8);
-      else
-        cycles(4);
       if (!(base.writeWord(ea, /*(short)*/dst&0xFFFF>>>0))) {
         busError();
         return false;
@@ -766,7 +817,6 @@ K1801VM1 = function()
 
         if (trace)
           noteReg(dd);
-        cycles(8);
         return true;
       }
       break;
@@ -782,14 +832,10 @@ K1801VM1 = function()
       }
       setNZByByteValue(src, true, setflags);
 
-      if (ss <= 7)
-        cycles(8);
       return true;
     case 73: /*BITB*/
       dst &= src;
       setNZByByteValue(dst, true, psw & 1);
-      if (ss <= 7)
-        cycles(8);
       return true;
     case 74: /*BICB*/
       dst &= (src ^ 0xFFFF)>>>0;
@@ -811,10 +857,6 @@ K1801VM1 = function()
       if (trace)
         noteReg(dd);
     } else {
-      if (ss <= 7)
-        cycles(8);
-      else
-        cycles(4);
       if (!(base.writeByte(ea, /*(byte)*/dst))) {
         busError();
         return false;
@@ -824,8 +866,6 @@ K1801VM1 = function()
   }
 
   function /*void*/take_branch(/*short*/insn, /*boolean*/condition) {
-    cycles(4);
-
     if (trace) {
       note((N() ? "N" : " ") + (Z() ? "Z" : " ") + (V() ? "V" : " ") + 
         (C() ? "C" : " ") + 
@@ -840,8 +880,6 @@ K1801VM1 = function()
   }
 
   function /*boolean*/exec_mark(/*short*/insn) {
-    cycles(24);
-
     r[6] = /*(short)*/(r[7] + 2 * (insn & 0x3F))&0xFFFF>>>0;
     r[7] = r[5];
     if (!(base.readWord(r[6], readDTO))) {
@@ -871,7 +909,6 @@ K1801VM1 = function()
         return false;
       }
       dst = (readDTO.value & 0xFFFF)>>>0;
-      cycles(8);
     }
 
     dst = (dst^src)>>>0;
@@ -897,7 +934,6 @@ K1801VM1 = function()
       if (trace)
         note("trap to " + a.toString(8));
 	
-      cycles(56);
 	  r[6] = (r[6] - 2)&0xFFFF>>>0;
       if (base.writeWord(r[6], psw)&0xFFFF>>>0)
       {
@@ -925,19 +961,19 @@ K1801VM1 = function()
     if ((psw & 0x80) == 0) {
       if (gotIrq) {
         gotIrq = false;
-        cycles(56);
+        cycles(T_INT[base.isM() ? 1 : 0]);
         trap(64);
         return;
       }
       if (base.gotInterrupt()) {
-        cycles(56);
+        cycles(T_INT[base.isM() ? 1 : 0]);
         trap(base.interruptVector());
         return;
       }
     }
     if (state == CPUState.WAIT)
     {
-      cycles(4);
+      cycles(T_WAIT[base.isM() ? 1 : 0]);
       return;
     }
 
@@ -967,7 +1003,8 @@ K1801VM1 = function()
     var /*short*/insn = readDTO.value;
     r[7] = /*(short)*/(r[7] + 2)&0xFFFF>>>0;
 
-    cycles(12);
+    TMi = base.isM() ? 1 : 0;
+    cycles(TM[TMi][insn & 0xFFFF]);
 
     var /*int*/op = opdec[(insn & 0xFFFF)];
     var /*int*/dst;
@@ -975,11 +1012,9 @@ K1801VM1 = function()
     {
     case 10: /*START*/
     case 11: /*STEP*/
-      cycles(64);
       trap(4);
       break;
     case 3: /*HALT*/
-      cycles(64);
       trap(4);
 
       break;
@@ -1003,14 +1038,12 @@ K1801VM1 = function()
       break;
     case 8: /*RESET*/
       base.reset();
-      cycles(8000);
       break;
     case 9: /*RTT*/
       if (trace)
         note("RTT");
       state = CPUState.RTT;
     case 5: /*RTI*/
-      cycles(28);
       if (!(base.readWord(r[6], readDTO))) {
         busError();
         return;
@@ -1035,11 +1068,9 @@ K1801VM1 = function()
         busError();
         return;
       }
-      cycles(8);
       r[7] = readDTO.value;
       break;
     case 13: /*RTS*/
-      cycles(20);
       dst = insn & 0x7;
       if (!(base.readWord(r[6], readDTO))) {
         busError();
@@ -1067,7 +1098,6 @@ K1801VM1 = function()
         busError();
         return;
       }
-      cycles(20);
 	  r[6] = (r[6] - 2)&0xFFFF>>>0;
       if (!(base.writeWord(r[6], r[src])))
       {
@@ -1084,7 +1114,6 @@ K1801VM1 = function()
       exec_xor(insn);
       break;
     case 46: /*SOB*/
-      cycles(8);
       var /*int*/k = ((insn & 0x1C0) >>> 6);
       if ((r[k] = /*(short)*/(r[k] - 1)&0xFFFF>>>0) != 0)
 	r[7] = /*(short)*/(r[7] - ((insn & 0x3F) * 2))&0xFFFF>>>0;
@@ -1186,7 +1215,6 @@ K1801VM1 = function()
     case 1: /*ILLEGAL*/
     case 2: /*DUMMY*/
     default:
-      cycles(76);
       trap(8);
     }
   }
@@ -1208,5 +1236,6 @@ K1801VM1 = function()
   }
   
   gen_opcodes();
+  gen_timings();
   return this;
 }
