@@ -135,6 +135,9 @@ cheatings = new function(){
 	break;
 
  case "F15.BIN":
+	if(!f15Hooked) {
+		setInterval('cheatings.f15Init()',1000);	// F15.BIN sprite flicker workaround, see f15OverlayOn
+	}
 	base.writeWord(844,8);// set always = 8
 	var a = (GAME.flags&1);
 	if(!(GAME.flags&1)) {
@@ -282,6 +285,95 @@ if(GAME.name)
 		valleyOverlayOn();
 		origUpd.call(base);
 		valleyOverlayOff();
+	}
+ }
+
+
+ /*
+  F15.BIN sprite flicker workaround.
+
+  ToDo: The flicker is NOT solved in F15.BIN itself today. The game restores the saved
+  background of a sprite (0o11040 for the plane, 0o13362 for the enemy slots) and redraws it a
+  little later on the live screen, so the plane and the enemies are missing for a large
+  part of the time on every emulator and on real hardware. The proper fix is a binary patch
+  (compose the new picture in a RAM buffer and copy it to the screen in one short step).
+
+  Here the emulator shows the screen once per run loop burst (base.updCanvas). Just before
+  that the sprites are drawn again from the game's own variables, and right after it the original
+  screen bytes are put back, so the game never sees these pixels.
+
+  Sprite = 16 rows x 4 bytes, row stride 64 bytes. A screen address >= 0o100000 wraps to
+  address - 0o40000 on every row (the game scrolls the screen with 0o177664). The picture is a
+  64 byte mask (cleared with BIC) followed by a 64 byte sprite (set with BIS), as the game does
+  in its temporary buffer, so drawing it twice changes nothing.
+   - plane: screen address in 0o37700, mask 0o11210, sprite 0o11110. Not drawn when the address is
+     in the 8 word list at 0o37400 (the game then draws only the background).
+   - enemies and shots: 4 slots, screen address in 0o37100+2*i (0 = free slot), pointer to the
+     mask+sprite block in 0o37110+2*i.
+  Not redrawn: the ground target explosions (list at 0o37440...).
+ */
+ var f15Hooked = 0, f15Undo = [];
+
+ function f15RB(a) { return (base.readWORD(a & 0xFFFE) >>> ((a & 1) ? 8 : 0)) & 255; }
+ function f15WB(a, b) {
+	var w = a & 0xFFFE, v = base.readWORD(w);
+	if(a & 1) v = (v & 0x00FF) | (b << 8); else v = (v & 0xFF00) | b;
+	base.writeWord(w, v);
+ }
+
+ function f15Blit(A, mask, spr) {
+	for(var r = 0; r < 16; r++) {
+		var ra = A + r * 64;
+		if(ra >= 0o100000) ra -= 0o40000;
+		if(ra < 0o40000 || ra > 0o77774) continue;
+		for(var c = 0; c < 4; c++) {
+			var addr = ra + c, s = f15RB(addr);
+			var n = ((s & ~f15RB(mask + r * 4 + c)) | f15RB(spr + r * 4 + c)) & 255;
+			if(n !== s) {
+				f15Undo.push(addr, s);
+				f15WB(addr, n);
+			}
+		}
+	}
+ }
+
+ function f15OverlayOn() {
+	f15Undo = [];
+	var pa = base.readWORD(0o37700);
+	if(pa >= 0o40000 && pa < 0o140000) {					// 0o177777 etc. = game not running
+		var pw = (pa >= 0o100000) ? pa - 0o40000 : pa, hit = 0;
+		for(var i = 0; i < 8; i++) if(base.readWORD(0o37400 + i * 2) === pw) hit = 1;
+		if(!hit) f15Blit(pa, 0o11210, 0o11110);
+	}
+	for(var j = 0; j < 4; j++) {
+		var A = base.readWORD(0o37100 + j * 2), P = base.readWORD(0o37110 + j * 2);
+		if(A < 0o40000 || A >= 0o140000 || P < 0o1000 || P > 0o37600) continue;
+		f15Blit(A, P, P + 64);
+	}
+ }
+
+ function f15OverlayOff() {
+	for(var i = f15Undo.length - 2; i >= 0; i -= 2)			// backwards: first original value wins
+		f15WB(f15Undo[i], f15Undo[i + 1]);
+	f15Undo = [];
+ }
+
+ function f15Is() {
+	var fn = base.FakeTape ? base.FakeTape.filename : "";
+	return (fn === "F15.BIN" || (!fn && GAME.f2 === "F15.BIN"));
+ }
+
+ // called by timer; hooks the screen update once F15.BIN is the loaded game
+ this.f15Init = function() {
+	if(f15Hooked) return;
+	if(!f15Is()) return;
+	f15Hooked = 1;
+	var origUpd = base.updCanvas;
+	base.updCanvas = function() {
+		if(!f15Is()) return origUpd.call(base);
+		f15OverlayOn();
+		origUpd.call(base);
+		f15OverlayOff();
 	}
  }
 
