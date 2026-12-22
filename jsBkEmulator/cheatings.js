@@ -86,6 +86,11 @@ cheatings = new function(){
 
  switch(n) {
  case "VALLEY.BIN":
+	if((GAME.flags&1)==0) {
+		setInterval('cheatings.valleyInit()',1000);	// VALLEY.BIN sprite flicker workaround, see cheatings.valleyInit
+		GAME.flags|=1;
+	}
+
 	base.writeWord(3140,9<<8); // set lives always =9
 	break;
 
@@ -202,7 +207,85 @@ if(GAME.name)
  livescheat();	// in BK_MAIN.js lives cheating tool
 
  }
- 
+
+ /*
+  VALLEY.BIN (King's Valley port) sprite flicker workaround.
+
+  ToDo: The flicker is NOT solved in VALLEY.BIN itself today. The game erases
+  each sprite (restores the saved background, routines 0o3614/0o11016) and redraws it
+  slowly on the live screen (0o3576 save, 0o4020 draw, loop 0o5560), with the sparkle
+  tile pass 0o5240 in between. A sprite is missing for about 15..30 ms of every update, so
+  the man and the mummies blink and lose parts on every emulator and on real hardware.
+  The proper fix is a binary patch (build the new sprite picture in a RAM buffer and
+  copy it to the screen in one short step). This JS code is only a workaround for this emulator.
+
+  How it works: the emulator shows the screen once per FPSloop burst (base.updCanvas).
+  Just before that, we draw every active sprite again (same formulas as 0o4020) from the
+  game's own object fields, let updCanvas() show it, and then put the original screen
+  bytes back. The game never sees our pixels, so its save-under buffers cannot get
+  ghosts. Drawing again over an already drawn sprite changes nothing (the draw is idempotent).
+
+  Object fields (R3 = 0,2,4,6):  600(R3) map position (0 = object unused),
+  60(R3) screen address of the sprite (0 = invisible), 51(R3) width in bytes,
+  70(R3) sprite data pointer (column after column, 18 rows each), 631(R3) mask colour
+  (objects 2..6 only; the man, R3=0, is drawn without a mask).
+  Not redrawn: the small second layer that 0o4224..0o4412 draws for some enemies.
+ */
+ var valleyHooked = 0, valleyUndo = [];
+
+ function vRB(a) { return (base.readWORD(a & 0xFFFE) >>> ((a & 1) ? 8 : 0)) & 255; }
+ function vWB(a, b) {
+	var w = a & 0xFFFE, v = base.readWORD(w);
+	if(a & 1) v = (v & 0x00FF) | (b << 8); else v = (v & 0xFF00) | b;
+	base.writeWord(w, v);
+ }
+
+ function valleyOverlayOn() {
+	valleyUndo = [];
+	for(var o = 0; o < 8; o += 2) {
+		if(base.readWORD(0o600 + o) === 0) continue;		// object unused
+		var A = base.readWORD(0o60 + o), D = base.readWORD(0o70 + o);
+		var W = vRB(0o51 + o);
+		if(A < 0o40000 || A > 0o77777 || W < 1 || W > 4 || D < 0o400) continue;
+		var M = o ? vRB(0o631 + o) : 0;						// mask colour, man has none
+		for(var c = 0; c < W; c++) {
+			for(var r = 0; r < 18; r++, D++) {
+				var d = vRB(D), addr = A + c + r * 64;
+				if(addr > 0o77777) continue;
+				var s = vRB(addr);
+				var asr = (d >> 1) | (d & 0x80);				// ROR of a sign extended byte
+				var n = M ? ((s & ~asr) | (d & ~M)) & 255 : ((s & ~asr) | d) & 255;
+				if(n !== s) {
+					valleyUndo.push(addr, s);
+					vWB(addr, n);
+				}
+			}
+		}
+	}
+ }
+
+ function valleyOverlayOff() {
+	for(var i = valleyUndo.length - 2; i >= 0; i -= 2)		// backwards: first original value wins
+		vWB(valleyUndo[i], valleyUndo[i + 1]);
+	valleyUndo = [];
+ }
+
+ // called by timer; hooks the screen update once VALLEY.BIN is the loaded game
+ this.valleyInit = function() {
+	if(valleyHooked) return;
+	var fn = base.FakeTape ? base.FakeTape.filename : "";
+	if(fn !== "VALLEY.BIN" && GAME.f2 !== "VALLEY.BIN") return;
+	valleyHooked = 1;
+	var origUpd = base.updCanvas;
+	base.updCanvas = function() {
+		var fn2 = base.FakeTape ? base.FakeTape.filename : "";
+		if(fn2 !== "VALLEY.BIN" && GAME.f2 !== "VALLEY.BIN") return origUpd.call(base);
+		valleyOverlayOn();
+		origUpd.call(base);
+		valleyOverlayOff();
+	}
+ }
+
  return self;
 }
 
@@ -210,7 +293,6 @@ if(GAME.name)
 
  // ...cheat like this
 setInterval('cheatings.hack()',8000);
-
 
 
 // Prince of persia level adjustments
